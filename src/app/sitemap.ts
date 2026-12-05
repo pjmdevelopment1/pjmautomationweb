@@ -22,8 +22,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // Batches in 500 per request, no 7MB crash
     const [{ products }, blogPosts, services] = await Promise.all([
       getAllProducts(),
-      getBlogPosts(200).catch(() => []),
-      getServices().catch(() => []),
+      getBlogPosts(200),
+      getServices(),
     ]);
 
     // ═══════════════════════════════════════════════════════════════

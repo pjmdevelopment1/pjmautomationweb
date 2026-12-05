@@ -271,41 +271,47 @@ export async function getFeaturedProducts(
 }
 
 // ─────────────────────────────────────────────
-// getBlogPosts
+// BLOG
 // ─────────────────────────────────────────────
-export async function getBlogPosts(limit: number = 10) {
-  try {
+// Daftar blog disimpan TANPA isi artikel, supaya tidak melewati batas cache 2 MB
+const getBlogList = unstable_cache(
+  async () => {
     const response = await client.getEntries({
       content_type: "blogPost",
       order: ["-fields.publishDate"],
-      limit,
-    });
+      limit: 200,
+    } as any);
 
-    return response.items;
-  } catch (error) {
-    console.error("Error fetching blog posts:", error);
-    return [];
-  }
+    return response.items.map((item: any) => ({
+      sys: item.sys,
+      fields: { ...item.fields, content: undefined },
+    }));
+  },
+  ["blog-list-v1"],
+  { tags: ["blog"], revalidate: CACHE_REVALIDATE },
+);
+
+export async function getBlogPosts(limit: number = 10) {
+  const posts = await getBlogList();
+  return posts.slice(0, limit);
 }
 
-// ─────────────────────────────────────────────
-// getBlogPostBySlug
-// ─────────────────────────────────────────────
-export async function getBlogPostBySlug(slug: string) {
-  try {
-    const response = await client.getEntries({
-      content_type: "blogPost",
-      "fields.slug": slug,
-      limit: 1,
-    });
+// Satu artikel (lengkap dengan isi), di-cache per slug
+export const getBlogPostBySlug = cache((slug: string) =>
+  unstable_cache(
+    async () => {
+      const response = await client.getEntries({
+        content_type: "blogPost",
+        "fields.slug": slug,
+        limit: 1,
+      } as any);
 
-    if (response.items.length === 0) return null;
-    return response.items[0];
-  } catch (error) {
-    console.error("Error fetching blog post by slug:", error);
-    return null;
-  }
-}
+      return response.items[0] ?? null;
+    },
+    ["blog-post-v1", slug],
+    { tags: [`blog:${slug}`, "blog-detail"], revalidate: CACHE_REVALIDATE },
+  )(),
+);
 
 // ─────────────────────────────────────────────
 // getPageBySlug
@@ -327,51 +333,43 @@ export async function getPageBySlug(slug: string) {
 }
 
 // ─────────────────────────────────────────────
-// getServices
+// SERVICES
 // ─────────────────────────────────────────────
+// Jumlah service sedikit: ambil semua sekali, lalu saring dari cache
+const getAllServices = cache(
+  unstable_cache(
+    async (): Promise<Service[]> => {
+      const response = await client.getEntries({
+        content_type: "services",
+        limit: 100,
+      });
+
+      return response.items.map(transformService);
+    },
+    ["services-v1"],
+    { tags: ["services"], revalidate: CACHE_REVALIDATE },
+  ),
+);
+
 export async function getServices(
   options: {
     limit?: number;
     featured?: boolean;
   } = {},
 ): Promise<Service[]> {
-  try {
-    const query: any = {
-      content_type: "services",
-      limit: options.limit || 100,
-    };
+  let services = await getAllServices();
 
-    if (options.featured !== undefined) {
-      query["fields.featured"] = options.featured;
-    }
-
-    const response = await client.getEntries(query);
-    return response.items.map(transformService);
-  } catch (error) {
-    console.error("Error fetching services:", error);
-    return [];
+  if (options.featured !== undefined) {
+    services = services.filter((s) => s.featured === options.featured);
   }
+
+  return services.slice(0, options.limit || 100);
 }
 
-// ─────────────────────────────────────────────
-// getServiceBySlug
-// ─────────────────────────────────────────────
 export async function getServiceBySlug(slug: string): Promise<Service | null> {
-  try {
-    const response = await client.getEntries({
-      content_type: "services",
-      "fields.slug": slug,
-      limit: 1,
-    });
-
-    if (response.items.length === 0) return null;
-    return transformService(response.items[0]);
-  } catch (error) {
-    console.error("Error fetching service by slug:", error);
-    return null;
-  }
+  const services = await getAllServices();
+  return services.find((s) => s.slug === slug) ?? null;
 }
-
 // ─────────────────────────────────────────────
 // TRANSFORM: Contentful entry → Service type
 // ─────────────────────────────────────────────

@@ -43,6 +43,11 @@ interface BlogPageProps {
     slug: string;
   }>;
 }
+export const revalidate = 604800;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 // Helper function to safely extract fields from Contentful entry
 function extractBlogFields(entry: any) {

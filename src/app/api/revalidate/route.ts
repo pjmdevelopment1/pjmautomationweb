@@ -16,16 +16,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: "Invalid payload" }, { status: 400 });
   }
 
-  // Selain produk diabaikan
-  if (contentType !== "product") {
-    return NextResponse.json({ revalidated: false, contentType });
-  }
-
   // Publish: fields.slug = { "<locale>": "nama-slug" }
   // Unpublish / delete: payload tidak membawa fields
   const slug = Object.values(body.fields?.slug ?? {})[0];
-  const tags = ["products", slug ? `product:${slug}` : "product-detail"];
+  let tags: string[];
 
+  if (contentType === "product") {
+    tags = ["products", slug ? `product:${slug}` : "product-detail"];
+  } else if (contentType === "blogPost") {
+    tags = ["blog", slug ? `blog:${slug}` : "blog-detail"];
+  } else if (contentType === "services") {
+    tags = ["services"];
+  } else {
+    return NextResponse.json({ revalidated: false, contentType });
+  }
   tags.forEach((tag) => revalidateTag(tag));
 
   return NextResponse.json({ revalidated: true, tags });
