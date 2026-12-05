@@ -6,6 +6,8 @@
 import { createClient } from "contentful";
 import { Product } from "@/types/product";
 import { Service } from "@/types/service";
+import { unstable_cache } from "next/cache";
+import { cache } from "react";
 
 // ─────────────────────────────────────────────
 // CLIENT
@@ -15,18 +17,9 @@ const client = createClient({
   accessToken: process.env.CONTENTFUL_ACCESS_TOKEN!,
 });
 
-// ─────────────────────────────────────────────
-// CONSTANTS
-// ─────────────────────────────────────────────
-
-// Safe batch size per request — keeps response well under 7MB limit
-// Math: ~500 products × ~4KB avg JSON = ~2MB per request ✅
-// Even at 5,000 products: 10 batches × 2MB = fine on free tier
 const BATCH_SIZE = 500;
 
-// Cache duration in seconds — 3 hours
-// All product fetches are cached by Next.js for this duration
-// Means: 8 cache refreshes/day × 10 calls = 80 API calls/day for products
+// Sementara 3 jam. Dinaikkan ke 604800 (7 hari) setelah webhook aktif.
 const CACHE_REVALIDATE = 10800;
 
 // ─────────────────────────────────────────────
@@ -144,140 +137,59 @@ function transformProduct(
 }
 
 // ─────────────────────────────────────────────
-// CORE: getAllProducts
+// KATALOG RINGKAS (disimpan di cache)
 // ─────────────────────────────────────────────
-// Master function used by:
-//   - products/page.tsx  (full product list + counter)
-//   - sitemap.ts         (all slugs for sitemap)
-//   - getProductCategories() (derived, no extra API calls)
-//
-// Returns { products, total }
-//   products = all fetched Product[]
-//   total    = real total count from Contentful API
-//             (use this for counters — accurate even before all pages load)
-//
-// Caching: Next.js caches this for CACHE_REVALIDATE seconds (3 hours)
-// At 5,000 products: 10 batches of 500, ~2MB each, all safe under 7MB limit
-// ─────────────────────────────────────────────
-export async function getAllProducts(): Promise<{
-  products: Product[];
-  total: number;
-}> {
-  try {
-    const allProducts: Product[] = [];
-    let skip = 0;
-    let total = 0;
-    let isFirstBatch = true;
+// Hanya data yang dipakai kartu produk, pencarian, related dan sitemap.
+// "description" diisi seoDescription; kalau kosong, potongan deskripsi.
+function toCatalogProduct(item: any): Product {
+  const product = transformProduct(item, "list");
 
-    while (true) {
-      const response = await client.getEntries({
-        content_type: "product",
-        limit: BATCH_SIZE,
-        skip: skip,
-        order: ["-sys.createdAt"],
-        // Next.js fetch cache — served from cache for CACHE_REVALIDATE seconds
-        // This means 100 users visiting /products in the same 3-hour window
-        // only trigger 10 API calls total, not 100 × 10 = 1000
-      } as any);
-
-      // Capture total from first batch — this is the real count from Contentful
-      // Always accurate regardless of how many items we've fetched so far
-      if (isFirstBatch) {
-        total = response.total;
-        isFirstBatch = false;
-      }
-
-      const products = response.items.map((item) =>
-        transformProduct(item, "list"),
-      );
-      allProducts.push(...products);
-
-      // Stop when we've fetched everything
-      if (
-        allProducts.length >= response.total ||
-        products.length < BATCH_SIZE
-      ) {
-        break;
-      }
-
-      skip += BATCH_SIZE;
-    }
-
-    return { products: allProducts, total };
-  } catch (error) {
-    console.error("Error fetching all products:", error);
-    return { products: [], total: 0 };
-  }
+  return {
+    ...product,
+    description: product.seoDescription || product.description.slice(0, 160),
+    specification: [],
+    images: product.images.slice(0, 1),
+    seoTitle: "",
+    seoDescription: "",
+  };
 }
 
-// ─────────────────────────────────────────────
-// getProducts
-// ─────────────────────────────────────────────
-// Kept for backward compatibility — existing code that calls getProducts()
-// will continue to work without changes.
-// Internally uses getAllProducts() so benefits from same caching + batching.
-// ─────────────────────────────────────────────
-export async function getProducts(
-  options: {
-    limit?: number;
-    skip?: number;
-    category?: string;
-    featured?: boolean;
-  } = {},
-): Promise<Product[]> {
-  try {
-    // If category or featured filter is requested, use targeted query
-    // This is efficient — only fetches matching products, not all products
-    if (options.category || options.featured !== undefined) {
-      const query: any = {
-        content_type: "product",
-        limit: Math.min(options.limit || 500, BATCH_SIZE),
-        order: ["-sys.createdAt"],
-      };
+// Satu batch = 1 panggilan Contentful = 1 item cache (harus di bawah 2 MB)
+const getCatalogBatch = unstable_cache(
+  async (skip: number) => {
+    const response = await client.getEntries({
+      content_type: "product",
+      limit: BATCH_SIZE,
+      skip,
+      order: ["-sys.createdAt"],
+    } as any);
 
-      if (options.category) {
-        query["fields.category"] = options.category;
-      }
-      if (options.featured !== undefined) {
-        query["fields.featured"] = options.featured;
-      }
-      if (options.skip) {
-        query.skip = options.skip;
-      }
+    return {
+      total: response.total,
+      products: response.items.map(toCatalogProduct),
+    };
+  },
+  ["catalog-v1"],
+  { tags: ["products"], revalidate: CACHE_REVALIDATE },
+);
 
-      const response = await client.getEntries(query);
-      return response.items.map((item) => transformProduct(item, "list"));
+// Tanpa try/catch: kalau Contentful error, jangan dianggap "produk kosong"
+export const getAllProducts = cache(
+  async (): Promise<{ products: Product[]; total: number }> => {
+    const first = await getCatalogBatch(0);
+    const products = [...first.products];
+
+    for (let skip = BATCH_SIZE; skip < first.total; skip += BATCH_SIZE) {
+      const batch = await getCatalogBatch(skip);
+      products.push(...batch.products);
     }
 
-    // No filters — use getAllProducts() for full list with caching
-    const { products } = await getAllProducts();
-
-    // Apply limit/skip if requested
-    const start = options.skip || 0;
-    const end = options.limit ? start + options.limit : undefined;
-    return products.slice(start, end);
-  } catch (error) {
-    console.error("Error fetching products:", error);
-    return [];
-  }
-}
+    return { products, total: first.total };
+  },
+);
 
 // ─────────────────────────────────────────────
-// getRelatedProducts
-// ─────────────────────────────────────────────
-// Used by products/[slug]/page.tsx to show 4 related products
-//
-// BEFORE: getProducts({ limit: 2000 }) → fetch ALL products → filter in JS
-//         Problem: 10 API calls just to find 4 products, AND breaks at 1700+
-//
-// AFTER:  Direct Contentful query with category + brand filters
-//         Only 1-2 API calls maximum, always finds correct products
-//         regardless of position (product #499 or #4999 — doesn't matter)
-//
-// Strategy:
-//   1. Try same category + same brand first (most relevant)
-//   2. If less than 4 results, fill remainder with same category only
-//   3. Always excludes the current product itself
+// getRelatedProducts — dari katalog, tanpa query tambahan
 // ─────────────────────────────────────────────
 export async function getRelatedProducts(
   category: string,
@@ -286,206 +198,76 @@ export async function getRelatedProducts(
   model: string,
   limit: number = 4,
 ): Promise<Product[]> {
-  try {
-    const modelPrefix = model.substring(0, 4);
+  const { products } = await getAllProducts();
+  const others = products.filter((p) => p.slug !== excludeSlug);
+  const modelPrefix = model.substring(0, 4);
 
-    // Step 1: Fetch ALL same brand + category (no order, no low limit)
-    // Removes createdAt ordering so FX1N added early is still found
-    const sameBrandResponse = await client.getEntries({
-      content_type: "product",
-      "fields.category": category,
-      "fields.brand": brand,
-      "fields.slug[ne]": excludeSlug,
-      limit: 500,
-    } as any);
+  // Skor makin tinggi = makin relevan
+  const score = (p: Product) => {
+    if (p.category !== category) return 0;
+    if (p.brand !== brand) return 1;
+    return p.model.substring(0, 4) === modelPrefix ? 3 : 2;
+  };
 
-    const sameBrandProducts = sameBrandResponse.items.map((item) =>
-      transformProduct(item, "list"),
-    );
-
-    // Step 2: JS series matching — same model prefix first
-    const seriesMatch = sameBrandProducts
-      .filter((p) => p.model.substring(0, 4) === modelPrefix)
-      .slice(0, limit);
-
-    if (seriesMatch.length >= limit) return seriesMatch;
-
-    // Step 3: Fill with same brand+category (different series)
-    const existingIds = seriesMatch.map((p) => p.id);
-    const sameBrandFill = sameBrandProducts
-      .filter((p) => !existingIds.includes(p.id))
-      .slice(0, limit - seriesMatch.length);
-
-    const combined = [...seriesMatch, ...sameBrandFill];
-    if (combined.length >= limit) return combined;
-
-    // Step 4: Fill with same category different brand
-    const sameCategoryResponse = await client.getEntries({
-      content_type: "product",
-      "fields.category": category,
-      "fields.slug[ne]": excludeSlug,
-      order: ["-sys.createdAt"],
-      limit: 20,
-    } as any);
-
-    const allExistingIds = combined.map((p) => p.id);
-    const categoryFill = sameCategoryResponse.items
-      .map((item) => transformProduct(item, "list"))
-      .filter((p) => !allExistingIds.includes(p.id))
-      .slice(0, limit - combined.length);
-
-    const combinedWithCategory = [...combined, ...categoryFill];
-    if (combinedWithCategory.length >= limit) return combinedWithCategory;
-
-    // Step 5: Fill with other categories
-    const otherResponse = await client.getEntries({
-      content_type: "product",
-      "fields.slug[ne]": excludeSlug,
-      order: ["-sys.createdAt"],
-      limit: 20,
-    } as any);
-
-    const allFinalIds = combinedWithCategory.map((p) => p.id);
-    const otherFill = otherResponse.items
-      .map((item) => transformProduct(item, "list"))
-      .filter((p) => !allFinalIds.includes(p.id))
-      .slice(0, limit - combinedWithCategory.length);
-
-    return [...combinedWithCategory, ...otherFill];
-  } catch (error) {
-    console.error("Error fetching related products:", error);
-    return [];
-  }
+  // sort() stabil: untuk skor sama, produk terbaru tetap di depan
+  return others.sort((a, b) => score(b) - score(a)).slice(0, limit);
 }
 
 // ─────────────────────────────────────────────
 // getProductCategories
 // ─────────────────────────────────────────────
-// BEFORE: Made a separate full API fetch just to count categories
-//         = wasted 10 API calls duplicating getAllProducts work
-//
-// AFTER:  Uses getAllProducts() which is already cached
-//         = 0 extra API calls, derives categories from cached data
-// ─────────────────────────────────────────────
 export async function getProductCategories() {
-  try {
-    const { products } = await getAllProducts();
+  const { products } = await getAllProducts();
 
-    const categoryCounts: Record<string, number> = {};
-    products.forEach((product) => {
-      const category = product.category || "Uncategorized";
-      categoryCounts[category] = (categoryCounts[category] || 0) + 1;
-    });
+  const categoryCounts: Record<string, number> = {};
+  products.forEach((product) => {
+    const category = product.category || "Uncategorized";
+    categoryCounts[category] = (categoryCounts[category] || 0) + 1;
+  });
 
-    return Object.entries(categoryCounts)
-      .map(([category, count]) => ({
-        name: category,
-        slug: category.toLowerCase().replace(/\s+/g, "-"),
-        count,
-      }))
-      .sort((a, b) => b.count - a.count); // sort by count descending
-  } catch (error) {
-    console.error("Error fetching product categories:", error);
-    return [];
-  }
+  return Object.entries(categoryCounts)
+    .map(([category, count]) => ({
+      name: category,
+      slug: category.toLowerCase().replace(/\s+/g, "-"),
+      count,
+    }))
+    .sort((a, b) => b.count - a.count);
 }
 
 // ─────────────────────────────────────────────
-// getProductBySlug
+// getProductBySlug — di-cache per produk
 // ─────────────────────────────────────────────
-// Single product detail fetch — unchanged, always a targeted 1-call query
-// Uses "detail" context to preserve rich text for rendering
-// ─────────────────────────────────────────────
-export async function getProductBySlug(slug: string): Promise<Product | null> {
-  try {
-    const response = await client.getEntries({
-      content_type: "product",
-      "fields.slug": slug,
-      limit: 1,
-    });
+// cache()          : generateMetadata + page cukup 1x ambil
+// unstable_cache() : disimpan antar request, tag per produk
+export const getProductBySlug = cache(
+  (slug: string): Promise<Product | null> =>
+    unstable_cache(
+      async () => {
+        const response = await client.getEntries({
+          content_type: "product",
+          "fields.slug": slug,
+          limit: 1,
+        });
 
-    if (response.items.length === 0) return null;
-    return transformProduct(response.items[0], "detail");
-  } catch (error) {
-    console.error("Error fetching product by slug:", error);
-    return null;
-  }
-}
+        if (response.items.length === 0) return null;
+        return transformProduct(response.items[0], "detail");
+      },
+      ["product-v1", slug],
+      {
+        tags: [`product:${slug}`, "product-detail"],
+        revalidate: CACHE_REVALIDATE,
+      },
+    )(),
+);
 
 // ─────────────────────────────────────────────
 // getFeaturedProducts
 // ─────────────────────────────────────────────
-// Direct targeted query — only fetches featured products
-// Used on homepage, small limit, very efficient
-// ─────────────────────────────────────────────
 export async function getFeaturedProducts(
   limit: number = 6,
 ): Promise<Product[]> {
-  try {
-    // Try fields.featured first
-    try {
-      const response = await client.getEntries({
-        content_type: "product",
-        "fields.featured": true,
-        order: ["-sys.createdAt"],
-        limit,
-      });
-
-      const products = response.items.map((item) =>
-        transformProduct(item, "list"),
-      );
-
-      if (products.length > 0) return products;
-    } catch {
-      // fields.featured not found, try isFeatured
-    }
-
-    // Try fields.isFeatured fallback
-    try {
-      const response = await client.getEntries({
-        content_type: "product",
-        "fields.isFeatured": true,
-        order: ["-sys.createdAt"],
-        limit,
-      });
-
-      const products = response.items.map((item) =>
-        transformProduct(item, "list"),
-      );
-
-      if (products.length > 0) return products;
-    } catch {
-      // isFeatured not found either
-    }
-
-    // Last resort: get recent products and filter by feature flag
-    const { products: allProducts } = await getAllProducts();
-    return allProducts.filter((p) => p.feature === true).slice(0, limit);
-  } catch (error) {
-    console.error("Error fetching featured products:", error);
-    return [];
-  }
-}
-
-// ─────────────────────────────────────────────
-// searchProducts
-// ─────────────────────────────────────────────
-// Uses Contentful full-text search (indexes main text fields)
-// For comprehensive search (all fields), use getAllProducts() + JS filter
-// in products/page.tsx — Option A as discussed
-// ─────────────────────────────────────────────
-export async function searchProducts(searchTerm: string): Promise<Product[]> {
-  try {
-    const response = await client.getEntries({
-      content_type: "product",
-      query: searchTerm,
-    });
-
-    return response.items.map((item) => transformProduct(item, "list"));
-  } catch (error) {
-    console.error("Error searching products:", error);
-    return [];
-  }
+  const { products } = await getAllProducts();
+  return products.filter((p: { feature: any; }) => p.feature).slice(0, limit);
 }
 
 // ─────────────────────────────────────────────

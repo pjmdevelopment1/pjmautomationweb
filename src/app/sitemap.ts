@@ -10,10 +10,7 @@
 
 import { MetadataRoute } from "next";
 import { getAllProducts, getBlogPosts, getServices } from "@/lib/contentful";
-import {
-  SITE_CONFIG,
-  PRODUCT_CATEGORIES,
-} from "@/lib/contants";
+import { SITE_CONFIG, PRODUCT_CATEGORIES } from "@/lib/contants";
 
 export const revalidate = 604800; // 7 days
 
@@ -24,7 +21,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // ✅ FIXED: getAllProducts() handles 5000+ products safely
     // Batches in 500 per request, no 7MB crash
     const [{ products }, blogPosts, services] = await Promise.all([
-      getAllProducts().catch(() => ({ products: [], total: 0 })),
+      getAllProducts(),
       getBlogPosts(200).catch(() => []),
       getServices().catch(() => []),
     ]);
@@ -88,7 +85,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         lastModified: "2025-10-01",
         changeFrequency: "weekly" as const,
         priority: 0.85,
-      })
+      }),
     );
 
     // ═══════════════════════════════════════════════════════════════
@@ -105,7 +102,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         url: `${baseUrl}/products/${product.slug}`,
         // ✅ FIXED: was product.updateAt (typo) — now product.updatedAt
         lastModified: product.updatedAt || "2025-10-01",
-        changeFrequency: isNewProduct ? "weekly" : "monthly" as const,
+        changeFrequency: isNewProduct ? "weekly" : ("monthly" as const),
         priority: product.feature ? 0.9 : 0.7,
       };
     });
@@ -119,7 +116,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         lastModified: service.updatedAt || "2025-10-01",
         changeFrequency: "monthly" as const,
         priority: service.featured ? 0.98 : 0.95,
-      })
+      }),
     );
 
     // ═══════════════════════════════════════════════════════════════
@@ -186,41 +183,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // Remove duplicate URLs
     const uniquePages = allPages.filter(
       (page, index, self) =>
-        index === self.findIndex((p) => p.url === page.url)
+        index === self.findIndex((p) => p.url === page.url),
     );
 
     // Sort by priority (highest first) for better crawling
     return uniquePages.sort((a, b) => (b.priority || 0) - (a.priority || 0));
-
   } catch (error) {
     console.error("Error generating sitemap:", error);
-
-    // ✅ FIXED: fallback was "daily" — now "weekly"
-    return [
-      {
-        url: baseUrl,
-        lastModified: "2025-10-01",
-        changeFrequency: "weekly",
-        priority: 1.0,
-      },
-      {
-        url: `${baseUrl}/products`,
-        lastModified: "2025-10-01",
-        changeFrequency: "weekly",
-        priority: 0.95,
-      },
-      {
-        url: `${baseUrl}/services`,
-        lastModified: "2025-10-01",
-        changeFrequency: "monthly",
-        priority: 0.9,
-      },
-      {
-        url: `${baseUrl}/contact`,
-        lastModified: "2025-10-01",
-        changeFrequency: "monthly",
-        priority: 0.8,
-      },
-    ];
+    throw error;
   }
 }
