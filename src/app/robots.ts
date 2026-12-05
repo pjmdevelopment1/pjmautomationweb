@@ -11,13 +11,13 @@ export default function robots(): MetadataRoute.Robots {
         disallow: [
           "/api/",
           "/admin/",
-          "/_next/",
+          // "/_next/",
           "/static/",
           "/private/",
           "/temp/",
           "/draft/",
           "/*.json$",
-          "/*.xml$",
+          // "/*.xml$",
           "/*.txt$",
           // Block only problematic query params that create duplicate content
           "/*?search=*", // Search results pages
@@ -43,7 +43,7 @@ export default function robots(): MetadataRoute.Robots {
         disallow: [
           "/api/",
           "/admin/",
-          "/_next/",
+          // "/_next/",
           "/static/",
           "/private/",
           "/*?search=*", // Avoid indexing search results
@@ -65,7 +65,7 @@ export default function robots(): MetadataRoute.Robots {
           "/quote",
           "/location/*",
         ],
-        disallow: ["/api/", "/admin/", "/_next/", "/static/", "/private/"],
+        disallow: ["/api/", "/admin/", "/static/", "/private/"],
         crawlDelay: 1,
       },
 

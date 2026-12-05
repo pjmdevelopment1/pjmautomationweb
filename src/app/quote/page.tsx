@@ -31,15 +31,15 @@ export const metadata: Metadata = {
   },
 };
 
-interface QuotePageProps {
-  searchParams: Promise<{
-    product?: string;
-  }>;
-}
+// interface QuotePageProps {
+//   searchParams: Promise<{
+//     product?: string;
+//   }>;
+// }
 
-export default async function QuotePage({ searchParams }: QuotePageProps) {
-  const params = await searchParams;
-
+// export default async function QuotePage({ searchParams }: QuotePageProps) {
+//   const params = await searchParams;
+export default function QuotePage() {
   return (
     <>
       {/* Hero Section */}
@@ -91,7 +91,8 @@ export default async function QuotePage({ searchParams }: QuotePageProps) {
                   Tell Us About Your Requirements
                 </h2>
                 <Suspense fallback={<QuoteFormSkeleton />}>
-                  <QuoteFormWrapper prefilledProduct={params.product} />
+                  {/* <QuoteFormWrapper prefilledProduct={params.product} /> */}
+                  <QuoteForm />
                 </Suspense>
               </div>
             </div>
@@ -346,9 +347,9 @@ export default async function QuotePage({ searchParams }: QuotePageProps) {
 }
 
 // Wrapper component to handle the prefilled product
-function QuoteFormWrapper({ prefilledProduct }: { prefilledProduct?: string }) {
-  return <QuoteForm />;
-}
+// function QuoteFormWrapper({ prefilledProduct }: { prefilledProduct?: string }) {
+//   return <QuoteForm />;
+// }
 
 // Loading skeleton for better UX
 function QuoteFormSkeleton() {

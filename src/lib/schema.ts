@@ -30,21 +30,16 @@ export function generateProductSchema(product: Product) {
         name: SITE_CONFIG.company.name,
       },
       priceValidUntil: new Date(
-        new Date().setMonth(new Date().getMonth() + 3)
+        new Date().setMonth(new Date().getMonth() + 3),
       ).toISOString(),
     },
     category: product.category,
     image: product.images.length > 0 ? product.images : undefined,
-    aggregateRating: {
-      "@type": "AggregateRating",
-      ratingValue: "4.8",
-      reviewCount: "24",
-    },
   };
 }
 
 export function generateBreadcrumbSchema(
-  items: Array<{ name: string; url: string }>
+  items: Array<{ name: string; url: string }>,
 ) {
   return {
     "@context": "https://schema.org",
@@ -59,7 +54,7 @@ export function generateBreadcrumbSchema(
 }
 
 export function generateFAQSchema(
-  faqs: Array<{ question: string; answer: string }>
+  faqs: Array<{ question: string; answer: string }>,
 ) {
   return {
     "@context": "https://schema.org",
@@ -145,28 +140,28 @@ export function generateServiceSchema(service: any) {
   return {
     "@context": "https://schema.org",
     "@type": "Service",
-    "name": service.name,
-    "description": service.shortDescription,
-    "provider": {
+    name: service.name,
+    description: service.shortDescription,
+    provider: {
       "@type": "Organization",
-      "name": "Prestasi Jaya Maju",
-      "url": "https://pjmotomasi.co.id"
+      name: "Prestasi Jaya Maju",
+      url: "https://pjmotomasi.co.id",
     },
-    "areaServed": {
+    areaServed: {
       "@type": "Country",
-      "name": "Indonesia"
+      name: "Indonesia",
     },
-    "serviceType": "Industrial Automation Service",
-    "url": `https://pjmotomasi.co.id/services/${service.slug}`,
-    "image": service.image,
-    "offers": {
+    serviceType: "Industrial Automation Service",
+    url: `https://pjmotomasi.co.id/services/${service.slug}`,
+    image: service.image,
+    offers: {
       "@type": "Offer",
-      "availability": "https://schema.org/InStock",
-      "priceSpecification": {
+      availability: "https://schema.org/InStock",
+      priceSpecification: {
         "@type": "PriceSpecification",
-        "priceCurrency": "IDR",
-        "price": "Contact for pricing"
-      }
-    }
+        priceCurrency: "IDR",
+        price: "Contact for pricing",
+      },
+    },
   };
 }

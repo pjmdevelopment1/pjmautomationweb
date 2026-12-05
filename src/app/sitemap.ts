@@ -13,7 +13,6 @@ import { getAllProducts, getBlogPosts, getServices } from "@/lib/contentful";
 import {
   SITE_CONFIG,
   PRODUCT_CATEGORIES,
-  LOCATIONS,
 } from "@/lib/contants";
 
 export const revalidate = 604800; // 7 days
@@ -138,36 +137,36 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // ═══════════════════════════════════════════════════════════════
     // LOCATION PAGES
     // ═══════════════════════════════════════════════════════════════
-    const locationPages: MetadataRoute.Sitemap = LOCATIONS.map((location) => ({
-      url: `${baseUrl}/location/${location.slug}`,
-      lastModified: "2025-10-01",
-      changeFrequency: "monthly" as const,
-      priority: 0.7,
-    }));
+    // const locationPages: MetadataRoute.Sitemap = LOCATIONS.map((location) => ({
+    //   url: `${baseUrl}/location/${location.slug}`,
+    //   lastModified: "2025-10-01",
+    //   changeFrequency: "monthly" as const,
+    //   priority: 0.7,
+    // }));
 
     // ═══════════════════════════════════════════════════════════════
     // TECHNICAL PAGES
     // ═══════════════════════════════════════════════════════════════
-    const technicalPages: MetadataRoute.Sitemap = [
-      {
-        url: `${baseUrl}/faq`,
-        lastModified: "2025-10-01",
-        changeFrequency: "monthly" as const,
-        priority: 0.6,
-      },
-      {
-        url: `${baseUrl}/privacy`,
-        lastModified: "2025-10-01",
-        changeFrequency: "yearly" as const,
-        priority: 0.3,
-      },
-      {
-        url: `${baseUrl}/terms`,
-        lastModified: "2025-10-01",
-        changeFrequency: "yearly" as const,
-        priority: 0.3,
-      },
-    ];
+    // const technicalPages: MetadataRoute.Sitemap = [
+    //   {
+    //     url: `${baseUrl}/faq`,
+    //     lastModified: "2025-10-01",
+    //     changeFrequency: "monthly" as const,
+    //     priority: 0.6,
+    //   },
+    //   {
+    //     url: `${baseUrl}/privacy`,
+    //     lastModified: "2025-10-01",
+    //     changeFrequency: "yearly" as const,
+    //     priority: 0.3,
+    //   },
+    //   {
+    //     url: `${baseUrl}/terms`,
+    //     lastModified: "2025-10-01",
+    //     changeFrequency: "yearly" as const,
+    //     priority: 0.3,
+    //   },
+    // ];
 
     // ═══════════════════════════════════════════════════════════════
     // COMBINE ALL PAGES
@@ -182,8 +181,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ...productPages,
       ...dynamicServicePages,
       ...blogPages,
-      ...locationPages,
-      ...technicalPages,
     ];
 
     // Remove duplicate URLs
