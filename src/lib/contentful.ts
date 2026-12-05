@@ -20,7 +20,7 @@ const client = createClient({
 const BATCH_SIZE = 500;
 
 // Sementara 3 jam. Dinaikkan ke 604800 (7 hari) setelah webhook aktif.
-const CACHE_REVALIDATE = 10800;
+const CACHE_REVALIDATE = 604800;
 
 // ─────────────────────────────────────────────
 // UTILITY: Extract plain text from Contentful rich text

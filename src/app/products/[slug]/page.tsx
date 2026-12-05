@@ -38,7 +38,7 @@ import { getCanonicalUrl } from "@/lib/url";
 import { MAINTENANCE_MODE } from "@/lib/contants";
 import MaintenanceNotice from "@/components/common/maintenancenotice";
 
-export const revalidate = 10800;
+export const revalidate = 604800;
 
 // Array kosong: tidak ada halaman yang dibuat saat build.
 // Halaman dibuat saat pertama kali dibuka, lalu disimpan (ISR).
